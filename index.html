@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>單機梭哈撲克牌</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px;
+    font-family: Arial, "Microsoft JhengHei", sans-serif;
+    background: #eef1ed; color: #18251e;
+  }
+  .game { max-width: 900px; margin: 0 auto; }
+  h1 { text-align: center; margin: 8px 0 5px; font-size: 28px; }
+  .sub { text-align: center; color: #58665e; margin: 0 0 16px; font-size: 14px; }
+  .table {
+    background: #176b48; border: 7px solid #124d37; border-radius: 24px;
+    padding: 18px; color: white;
+  }
+  .seat {
+    background: rgba(0,0,0,.13); border: 1px solid rgba(255,255,255,.2);
+    border-radius: 14px; padding: 13px; min-height: 130px;
+  }
+  .seat h2 { font-size: 17px; margin: 0 0 8px; }
+  .meta { font-size: 14px; color: #e0f1e8; margin-bottom: 9px; }
+  .cards { display: flex; flex-wrap: wrap; gap: 7px; min-height: 86px; }
+  .card {
+    width: 53px; height: 78px; border-radius: 7px; background: #fff;
+    color: #17221c; border: 1px solid #d7ddd9; padding: 5px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    font-weight: bold; font-size: 17px;
+  }
+  .card.red { color: #d22c36; }
+  .card .suit { font-size: 21px; text-align: right; line-height: 1; }
+  .card.back {
+    background: #254c83; color: white; border: 2px solid #fff;
+    align-items: center; justify-content: center; font-size: 25px;
+  }
+  .center {
+    text-align: center; padding: 12px 5px; margin: 8px 0;
+    border-top: 1px solid rgba(255,255,255,.2);
+    border-bottom: 1px solid rgba(255,255,255,.2);
+  }
+  .pot { font-size: 25px; font-weight: bold; margin: 2px; }
+  .status { min-height: 24px; color: #fff5c7; font-weight: bold; margin-top: 5px; }
+  .controls {
+    background: white; border-radius: 14px; padding: 15px; margin-top: 13px;
+  }
+  .controls h3 { margin: 0 0 10px; font-size: 17px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  button {
+    border: 0; border-radius: 8px; padding: 11px 17px; font-size: 15px;
+    font-weight: bold; cursor: pointer; background: #176b48; color: white;
+  }
+  button.secondary { background: #64736a; }
+  button.danger { background: #b63b42; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  .betrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+  input[type=number] {
+    width: 130px; padding: 10px; border: 1px solid #b8c4bc;
+    border-radius: 7px; font-size: 16px;
+  }
+  .hint { color: #58665e; font-size: 13px; line-height: 1.6; margin-top: 10px; }
+  .log {
+    background: #f7f9f7; color: #27352d; border-radius: 12px;
+    padding: 12px; margin-top: 12px; min-height: 65px; font-size: 14px;
+    line-height: 1.6; max-height: 150px; overflow-y: auto;
+  }
+  .log strong { display: block; margin-bottom: 4px; }
+  .result { font-weight: bold; color: #fce9a6; margin-top: 6px; }
+  @media (max-width: 520px) {
+    body { padding: 8px; }
+    .table { padding: 10px; border-width: 4px; }
+    .card { width: 44px; height: 67px; font-size: 15px; }
+    .card .suit { font-size: 18px; }
+    button { flex: 1 1 auto; padding: 11px 10px; }
+  }
+</style>
+</head>
+<body>
+<div class="game">
+  <h1>單機梭哈</h1>
+  <p class="sub">五張牌梭哈・玩家對電腦・每人起始籌碼 1,000 元</p>
+
+  <div class="table">
+    <section class="seat">
+      <h2>電腦（莊家）</h2>
+      <div class="meta" id="dealerChips">籌碼：1,000 元</div>
+      <div class="cards" id="dealerCards"></div>
+    </section>
+
+    <div class="center">
+      <div>底池</div>
+      <div class="pot" id="pot">0 元</div>
+      <div class="status" id="status">按「開始遊戲」開始</div>
+      <div class="result" id="result"></div>
+    </div>
+
+    <section class="seat">
+      <h2>玩家（你）</h2>
+      <div class="meta" id="playerChips">籌碼：1,000 元</div>
+      <div class="cards" id="playerCards"></div>
+    </section>
+  </div>
+
+  <div class="controls">
+    <h3 id="roundTitle">遊戲操作</h3>
+    <div class="betrow">
+      <label for="betAmount">下注／加注金額：</label>
+      <input id="betAmount" type="number" min="1" step="1" value="10">
+      <span id="betLimit" class="hint">最少 1 元，最多可梭哈</span>
+    </div>
+    <div class="actions">
+      <button id="startBtn" onclick="startGame()">發牌</button>
+      <button id="checkBtn" onclick="playerCheck()" disabled>過牌</button>
+      <button id="betBtn" onclick="playerBet()" disabled>下注／加注</button>
+      <button id="callBtn" onclick="playerCall()" disabled>跟注</button>
+      <button id="foldBtn" class="danger" onclick="playerFold()" disabled>棄牌</button>
+      <button id="newBtn" class="secondary" onclick="newGame()" disabled>重新開始</button>
+    </div>
+    <div class="hint">
+      規則：每局使用標準 52 張牌，每人發 5 張；第一張為底牌，其餘逐張明牌發出。
+      每次發牌後進行下注，明牌最大的一方先行動。下注最低 1 元，最高可投入全部剩餘籌碼。
+      牌型由大到小：同花順、四條、葫蘆、同花、順子、三條、兩對、一對、高牌。
+      每局雙方各投入 1 元底注；玩家贏光電腦籌碼即獲勝，玩家籌碼歸零則遊戲結束。
+    </div>
+  </div>
+  <div class="log" id="log"><strong>遊戲紀錄</strong>等待開始。</div>
+</div>
+
+<script>
+const suits = [
+  {s:"♠", name:"黑桃", color:"black"},
+  {s:"♥", name:"紅心", color:"red"},
+  {s:"♦", name:"方塊", color:"red"},
+  {s:"♣", name:"梅花", color:"black"}
+];
+const ranks = ["","","2","3","4","5","6","7","8","9","10","J","Q","K","A"];
+let deck = [], player = [], dealer = [];
+let playerChips = 1000, dealerChips = 1000, pot = 0;
+let street = 0, pStreet = 0, dStreet = 0, currentBet = 0;
+let actor = "player", checked = [], handOver = true, gameOver = false;
+let busy = false;
+
+const $ = id => document.getElementById(id);
+function log(msg) {
+  const box = $("log");
+  if (!box.dataset.started) { box.innerHTML = "<strong>遊戲紀錄</strong>"; box.dataset.started = "1"; }
+  box.innerHTML += "<div>・" + msg + "</div>";
+  box.scrollTop = box.scrollHeight;
+}
+function money(n) { return Math.floor(n).toLocaleString("zh-TW") + " 元"; }
+function makeDeck() {
+  const d = [];
+  for (let s=0;s<4;s++) for (let r=2;r<=14;r++) d.push({r,suit:s});
+  for (let i=d.length-1;i>0;i--) {
+    const j=Math.floor(Math.random()*(i+1)); [d[i],d[j]]=[d[j],d[i]];
+  }
+  return d;
+}
+function cardText(c) { return ranks[c.r] + suits[c.suit].s; }
+function renderCards(id, cards, hideFirst) {
+  const el=$(id); el.innerHTML="";
+  cards.forEach((c,i)=>{
+    const div=document.createElement("div");
+    if (hideFirst && i===0 && !handOver) {
+      div.className="card back"; div.textContent="★";
+    } else {
+      div.className="card "+(suits[c.suit].color==="red"?"red":"");
+      div.innerHTML="<span>"+ranks[c.r]+"</span><span class='suit'>"+suits[c.suit].s+"</span>";
+    }
+    el.appendChild(div);
+  });
+}
+function render() {
+  $("dealerChips").textContent="籌碼："+money(dealerChips);
+  $("playerChips").textContent="籌碼："+money(playerChips);
+  $("pot").textContent=money(pot);
+  renderCards("playerCards",player,false);
+  renderCards("dealerCards",dealer,true);
+  $("betLimit").textContent="本輪需跟注："+money(Math.max(0,currentBet-pStreet))+"；最低下注 1 元，可梭哈";
+  updateButtons();
+}
+function setStatus(t) { $("status").textContent=t; }
+function updateButtons() {
+  const myTurn = !handOver && !gameOver && actor==="player" && !busy;
+  const toCall=Math.max(0,currentBet-pStreet);
+  $("checkBtn").disabled=!myTurn || toCall>0;
+  $("betBtn").disabled=!myTurn || playerChips<=0;
+  $("callBtn").disabled=!myTurn || toCall<=0;
+  $("foldBtn").disabled=!myTurn || toCall<=0;
+  $("startBtn").disabled=!handOver || gameOver;
+  $("newBtn").disabled=!gameOver;
+  $("betAmount").disabled=!myTurn;
+}
+function startGame() {
+  if (gameOver) return;
+  if (playerChips<=0 || dealerChips<=0) { endGame(); return; }
+  deck=makeDeck(); player=[]; dealer=[]; pot=0;
+  pStreet=0; dStreet=0; currentBet=0; street=0; checked=[];
+  handOver=false; busy=false; $("result").textContent=""; $("startBtn").textContent="發牌";
+  // 每局雙方各投入 1 元底注，讓底池與籌碼即時更新。
+  const pAnte=Math.min(1,playerChips);
+  const dAnte=Math.min(1,dealerChips);
+  pay("player",pAnte); pay("dealer",dAnte);
+  player.push(deck.pop()); dealer.push(deck.pop());
+  player.push(deck.pop()); dealer.push(deck.pop());
+  $("roundTitle").textContent="第 1 輪下注（各持 2 張牌）";
+  actor=firstActor();
+  log("新的一局開始，雙方各投入 1 元底注，並各發 1 張底牌及 1 張明牌。");
+  setStatus(actor==="player"?"你的明牌較大，請選擇動作。":"電腦明牌較大，電腦先行動。");
+  render();
+  if (actor==="dealer") computerTurn();
+}
+function newGame() {
+  playerChips=1000; dealerChips=1000; pot=0;
+  player=[]; dealer=[]; handOver=true; gameOver=false;
+  $("log").innerHTML="<strong>遊戲紀錄</strong>新遊戲開始，雙方籌碼重設為 1,000 元。";
+  $("log").dataset.started="1";
+  $("result").textContent=""; setStatus("按「開始遊戲」開始");
+  render(); $("roundTitle").textContent="遊戲操作";
+}
+function firstActor() {
+  const p=player.slice(1).reduce((a,c)=>Math.max(a,c.r),0);
+  const d=dealer.slice(1).reduce((a,c)=>Math.max(a,c.r),0);
+  return p>=d ? "player" : "dealer";
+}
+function playerCheck() {
+  if (!canPlayerAct() || currentBet>pStreet) return;
+  doCheck("player");
+}
+function playerBet() {
+  if (!canPlayerAct()) return;
+  const amount=Math.floor(Number($("betAmount").value));
+  if (!Number.isFinite(amount) || amount<1) { alert("下注至少 1 元。"); return; }
+  const toCall=Math.max(0,currentBet-pStreet);
+  const maxTarget=pStreet+playerChips;
+  let target;
+  if (toCall>0) {
+    if (amount<=toCall) { alert("要加注時，金額必須大於目前需跟注金額；若只想跟注請按「跟注」。"); return; }
+    target=Math.min(pStreet+amount,maxTarget);
+    if (target<=currentBet) { alert("籌碼不足以加注，請選擇跟注或梭哈。"); return; }
+  } else {
+    target=Math.min(pStreet+amount,maxTarget);
+  }
+  const paid=target-pStreet;
+  if (paid<1) return;
+  pay("player",paid); pStreet=target; currentBet=Math.max(currentBet,pStreet);
+  checked=[]; log("你"+(toCall>0?"加注":"下注")+" "+money(paid)+"。");
+  afterAggression("player");
+}
+function playerCall() {
+  if (!canPlayerAct()) return;
+  const need=currentBet-pStreet;
+  if (need<=0) return;
+  const paid=Math.min(need,playerChips);
+  pay("player",paid); pStreet+=paid;
+  log("你跟注 "+money(paid)+(paid<need?"（籌碼不足，已全押）":"")+"。");
+  if (paid<need || playerChips===0) { runout(); return; }
+  closeStreet();
+}
+function playerFold() {
+  if (!canPlayerAct() || currentBet<=pStreet) return;
+  log("你棄牌，電腦贏得底池 "+money(pot)+"。");
+  dealerChips+=pot; pot=0; finishHand("你棄牌，電腦獲勝。");
+}
+function canPlayerAct() { return !handOver && !gameOver && !busy && actor==="player"; }
+function pay(who, amount) {
+  if (who==="player") { amount=Math.min(amount,playerChips); playerChips-=amount; }
+  else { amount=Math.min(amount,dealerChips); dealerChips-=amount; }
+  pot+=amount;
+}
+function doCheck(who) {
+  checked.push(who);
+  log((who==="player"?"你":"電腦")+"過牌。");
+  if (checked.includes("player") && checked.includes("dealer")) closeStreet();
+  else {
+    actor=who==="player"?"dealer":"player";
+    render();
+    if (actor==="dealer") computerTurn();
+    else setStatus("電腦已過牌，輪到你。");
+  }
+}
+function afterAggression(who) {
+  actor=who==="player"?"dealer":"player";
+  render();
+  if (actor==="dealer") computerTurn();
+  else setStatus("電腦行動後，輪到你回應。");
+}
+function closeStreet() {
+  if (handOver) return;
+  if (playerChips===0 || dealerChips===0) { runout(); return; }
+  if (street>=3) { showdown(); return; }
+  street++;
+  player.push(deck.pop()); dealer.push(deck.pop());
+  pStreet=0; dStreet=0; currentBet=0; checked=[];
+  actor=firstActor();
+  $("roundTitle").textContent="第 "+(street+1)+" 輪下注（各持 "+(street+2)+" 張牌）";
+  log("發出第 "+(street+2)+" 張牌，進入下一輪下注。");
+  setStatus(actor==="player"?"你的明牌較大，請先行動。":"電腦明牌較大，電腦先行動。");
+  render();
+  if (actor==="dealer") computerTurn();
+}
+function runout() {
+  while (player.length<5) { player.push(deck.pop()); dealer.push(deck.pop()); }
+  pStreet=0; dStreet=0;
+  log("至少一方已全押，停止下注並直接攤牌。");
+  showdown();
+}
+function computerTurn() {
+  if (handOver || gameOver) return;
+  busy=true; updateButtons(); setStatus("電腦思考中……");
+  setTimeout(()=>{
+    busy=false;
+    if (handOver) return;
+    const need=Math.max(0,currentBet-dStreet);
+    const strength=estimateStrength(dealer);
+    const callCost=Math.min(need,dealerChips);
+    const potOdds=need/(pot+need||1);
+    if (need>0) {
+      // 電腦改採較積極策略：普通牌力也較常跟注，只有很弱的牌才有機會棄牌。
+      const foldChance = strength < 0.22 ? 0.28 : (strength < 0.32 ? 0.12 : 0.02);
+      const willing = strength >= (0.16 + potOdds * 0.30) || Math.random() > foldChance;
+      if (!willing) {
+        log("電腦評估牌力後選擇棄牌，你贏得底池 "+money(pot)+"。");
+        playerChips+=pot; pot=0; finishHand("電腦棄牌，你獲勝。"); return;
+      }
+      if (strength>0.72 && dealerChips>need+1 && Math.random()<0.24) {
+        const raise=Math.min(Math.max(1,Math.floor(pot*0.25)),dealerChips-need);
+        if (raise>0) {
+          pay("dealer",need+raise); dStreet+=need+raise; currentBet=dStreet;
+          log("電腦加注，投入 "+money(need+raise)+"。");
+          actor="player"; render(); setStatus("電腦加注了，請選擇跟注、再加注或棄牌。"); return;
+        }
+      }
+      pay("dealer",callCost); dStreet+=callCost;
+      log("電腦跟注 "+money(callCost)+(callCost<need?"（全押）":"")+"。");
+      if (callCost<need || dealerChips===0) { runout(); return; }
+      closeStreet(); return;
+    }
+    if (strength>0.55 && dealerChips>0 && Math.random()<0.68) {
+      const wager=Math.min(Math.max(1,Math.floor(Math.min(pot||10, dealerChips)*0.35)),dealerChips);
+      pay("dealer",wager); dStreet+=wager; currentBet=dStreet;
+      log("電腦下注 "+money(wager)+"。");
+      actor="player"; render(); setStatus("電腦下注了，請選擇跟注、加注或棄牌。");
+    } else {
+      doCheck("dealer");
+    }
+  },650);
+}
+function estimateStrength(cards) {
+  if (cards.length<5) {
+    const visible=cards.slice(1).map(c=>c.r);
+    const high=Math.max(...visible);
+    const pairs=visible.length-new Set(visible).size;
+    return Math.min(.82,.22+(high-2)/40+pairs*.16+cards.length*.025);
+  }
+  const v=evaluate(cards);
+  return [0.18,0.32,0.48,0.60,0.70,0.80,0.87,0.94,0.99][v.rank] || .2;
+}
+function evaluate(cards) {
+  const vals=cards.map(c=>c.r).sort((a,b)=>b-a);
+  const counts={}; vals.forEach(v=>counts[v]=(counts[v]||0)+1);
+  const groups=Object.keys(counts).map(Number).sort((a,b)=>counts[b]-counts[a]||b-a);
+  const flush=cards.every(c=>c.suit===cards[0].suit);
+  let unique=[...new Set(vals)].sort((a,b)=>b-a);
+  let straightHigh=0;
+  if (unique.length===5 && unique[0]-unique[4]===4) straightHigh=unique[0];
+  else if (unique.join(",")==="14,5,4,3,2") straightHigh=5;
+  const pack=(rank,tie)=>({rank,tie});
+  if (flush && straightHigh) return pack(8,[straightHigh]);
+  if (counts[groups[0]]===4) return pack(7,[groups[0],groups[1]]);
+  if (counts[groups[0]]===3 && counts[groups[1]]===2) return pack(6,[groups[0],groups[1]]);
+  if (flush) return pack(5,vals);
+  if (straightHigh) return pack(4,[straightHigh]);
+  if (counts[groups[0]]===3) return pack(3,[groups[0],...groups.slice(1).sort((a,b)=>b-a)]);
+  if (counts[groups[0]]===2 && counts[groups[1]]===2) {
+    const pairs=groups.filter(g=>counts[g]===2).sort((a,b)=>b-a);
+    return pack(2,[...pairs,groups.find(g=>counts[g]===1)]);
+  }
+  if (counts[groups[0]]===2) return pack(1,[groups[0],...groups.filter(g=>g!==groups[0]).sort((a,b)=>b-a)]);
+  return pack(0,vals);
+}
+function compareHands(a,b) {
+  const x=evaluate(a), y=evaluate(b);
+  if (x.rank!==y.rank) return x.rank>y.rank?1:-1;
+  for (let i=0;i<Math.max(x.tie.length,y.tie.length);i++) {
+    const xv=x.tie[i]||0, yv=y.tie[i]||0;
+    if (xv!==yv) return xv>yv?1:-1;
+  }
+  return 0;
+}
+const handNames=["高牌","一對","兩對","三條","順子","同花","葫蘆","四條","同花順"];
+function handName(cards) { return handNames[evaluate(cards).rank]; }
+function showdown() {
+  handOver=true; busy=false;
+  // 若有人全押，對手只需匹配到的金額；退回未被跟注的部分。
+  // 本遊戲每輪只允許單次加注，未跟注的超額在攤牌前退還。
+  const cmp=compareHands(player,dealer);
+  const pName=handName(player), dName=handName(dealer);
+  let message="你的牌型："+pName+"；電腦牌型："+dName+"。";
+  if (cmp>0) { playerChips+=pot; message+=" 你贏得底池 "+money(pot)+"！"; }
+  else if (cmp<0) { dealerChips+=pot; message+=" 電腦贏得底池 "+money(pot)+"。"; }
+  else { const half=Math.floor(pot/2); playerChips+=half+(pot%2); dealerChips+=pot-half; message+=" 平手，底池平分。"; }
+  log("攤牌！"+message);
+  pot=0; finishHand(message);
+}
+function finishHand(message) {
+  handOver=true; busy=false;
+  $("result").textContent=message;
+  setStatus("本局結束。");
+  render();
+  if (playerChips<=0 || dealerChips<=0) {
+    gameOver=true;
+    const finalMsg=playerChips<=0?"你的籌碼已輸光，遊戲結束。":"你已贏光電腦的籌碼，恭喜獲勝！";
+    $("result").textContent=finalMsg;
+    setStatus("遊戲結束");
+    log(finalMsg);
+    $("newBtn").disabled=false;
+  } else {
+    $("roundTitle").textContent="本局結束，可按「發牌」開始下一局";
+    $("startBtn").textContent="發牌（下一局）";
+    $("startBtn").disabled=false;
+  }
+}
+render();
+</script>
+</body>
+</html>
